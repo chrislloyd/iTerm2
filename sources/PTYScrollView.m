@@ -202,6 +202,8 @@
 @implementation PTYScrollView {
     // Sadly the superclass's -scroller property may return a dealloc'ed instance.
     NSScroller *_scroller;
+    // Track document height to detect when scrollback is cleared
+    CGFloat _lastDocumentHeight;
 }
 
 + (BOOL)shouldDismember NS_AVAILABLE_MAC(10_14) {
@@ -308,8 +310,20 @@
     PTYScroller *verticalScroller = (PTYScroller *)[self verticalScroller];
 
     scrollRect = [self documentVisibleRect];
-    verticalScroller.userScroll =
-        scrollRect.origin.y + scrollRect.size.height < [[self documentView] frame].size.height;
+    CGFloat documentHeight = [[self documentView] frame].size.height;
+    BOOL atBottom = scrollRect.origin.y + scrollRect.size.height >= documentHeight;
+
+    if (!atBottom) {
+        // User scrolled up from bottom
+        verticalScroller.userScroll = YES;
+    } else if (documentHeight >= _lastDocumentHeight) {
+        // Only clear userScroll if document didn't shrink.
+        // When scrollback is cleared, the document shrinks and the viewport
+        // appears to be "at bottom" even though the user was scrolled up.
+        // Preserve scroll intent in that case.
+        verticalScroller.userScroll = NO;
+    }
+    _lastDocumentHeight = documentHeight;
 }
 
 - (BOOL)isLegacyScroller {
